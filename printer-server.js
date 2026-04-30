@@ -143,11 +143,13 @@ function formatLieferung(bestellung) {
     return lieferDetails;
 }
 
-function calculateGesamtpreis(gesamtpreis, discountRate, liefergebuehr) {
+function calculateGesamtpreis(gesamtpreis, discountRate, liefergebuehr, verpackungspreis) {
     const validDiscountRate = discountRate ?? 0;
+    const validLiefergebuehr = liefergebuehr ?? 0;
+    const validVerpackung = verpackungspreis ?? 0;
 
-    const summe = gesamtpreis - (gesamtpreis * (validDiscountRate / 100)) + liefergebuehr;
-    console.log("summen:", gesamtpreis, validDiscountRate, liefergebuehr);
+    const summe = gesamtpreis - (gesamtpreis * (validDiscountRate / 100)) + validLiefergebuehr + validVerpackung;
+    console.log("summen:", gesamtpreis, validDiscountRate, validLiefergebuehr, validVerpackung);
 
     return summe;
 }
@@ -159,14 +161,14 @@ app.post('/print', (req, res) => {
     try {
         // Daten abfangen
         console.log('Eingehender reg.body:', req.body);
-        const { auswahl, bestellung } = req.body;
+        const { auswahl, bestellung, verpackungspreis } = req.body;
         const { nr, speisen, gesamtpreis, discountRate, eingangszeit, abholzeit, liefergebuehr } = bestellung;
 
         // Daten formatieren
         const formattedSpeisen = generateLists(speisen);
         const eingang = formatTime(new Date(eingangszeit));
         const abhol = formatTime(new Date(abholzeit));
-        const summe = calculateGesamtpreis(gesamtpreis, discountRate, liefergebuehr);
+        const summe = calculateGesamtpreis(gesamtpreis, discountRate, liefergebuehr, verpackungspreis);
 
         // Daten aufbereiten falls Lieferung
         let lieferDetails = '';
@@ -175,7 +177,7 @@ app.post('/print', (req, res) => {
         }
 
         // Daten in JSON Umsatzlisten abspeichern
-        saveOrderToJSON({ auswahl, bestellung, timestamp: new Date().toISOString() });
+        saveOrderToJSON({ auswahl, bestellung, verpackungspreis, timestamp: new Date().toISOString() });
 
         //TESTS
     
@@ -267,6 +269,11 @@ app.post('/print', (req, res) => {
                 printer
                     .size(0.5, 0.5)
                     .text(`Liefergebühr: ${liefergebuehr.toFixed(2)} EUR`)
+            }
+            if (verpackungspreis && verpackungspreis > 0) {
+                printer
+                    .size(0.5, 0.5)
+                    .text(`Extra Verpackung: ${verpackungspreis.toFixed(2)} EUR`)
             }
             printer
                 .size(0.7, 0.7)

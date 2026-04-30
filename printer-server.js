@@ -71,6 +71,9 @@ function generateLists(speisen) {
                 pommesSizeOption = selected.name;
                 const sizeLabel = selected.name.replace(/^Pommes\s+/i, '').trim();
                 displayName = `${name} (${sizeLabel})`;
+                console.log(`  [POMMES] option "${selected.name}" -> displayName "${displayName}"`);
+            } else {
+                console.log(`  [POMMES] WARNUNG: nr=5 aber keine option mit menge>0 gefunden`);
             }
         }
 
@@ -138,7 +141,7 @@ function formatLieferung(bestellung) {
         lieferDetails.adresse = strasse;
     }
 
-    console.log("Lieferdetails", lieferDetails);
+    console.log(`  [LIEFERUNG] ${lieferDetails.name || '(kein Name)'} | ${lieferDetails.telefon || '(kein Tel)'} | ${lieferDetails.adresse || '(keine Adresse)'}`);
 
     return lieferDetails;
 }
@@ -149,7 +152,7 @@ function calculateGesamtpreis(gesamtpreis, discountRate, liefergebuehr, verpacku
     const validVerpackung = verpackungspreis ?? 0;
 
     const summe = gesamtpreis - (gesamtpreis * (validDiscountRate / 100)) + validLiefergebuehr + validVerpackung;
-    console.log("summen:", gesamtpreis, validDiscountRate, validLiefergebuehr, validVerpackung);
+    console.log(`  [BERECHNUNG] basis=${gesamtpreis.toFixed(2)} - rabatt(${validDiscountRate}%) + lief=${validLiefergebuehr.toFixed(2)} + verpack=${validVerpackung.toFixed(2)} = ${summe.toFixed(2)} EUR`);
 
     return summe;
 }
@@ -158,11 +161,32 @@ function calculateGesamtpreis(gesamtpreis, discountRate, liefergebuehr, verpacku
 
 
 app.post('/print', (req, res) => {
+    const requestStart = new Date();
+    const stamp = requestStart.toLocaleTimeString('de-DE');
+    console.log('');
+    console.log('========================================================');
+    console.log(`[BESTELLUNG-EINGANG] ${stamp}`);
+    console.log('========================================================');
+
     try {
         // Daten abfangen
-        console.log('Eingehender reg.body:', req.body);
         const { auswahl, bestellung, verpackungspreis } = req.body;
+
+        if (!bestellung) {
+            console.error('[FEHLER-STAGE: BODY-PARSE] bestellung fehlt im req.body');
+            console.error('  body keys:', Object.keys(req.body || {}));
+            return res.status(400).json({ success: false, error: 'bestellung fehlt' });
+        }
+
         const { nr, speisen, gesamtpreis, discountRate, eingangszeit, abholzeit, liefergebuehr } = bestellung;
+
+        console.log(`Typ: ${auswahl}  |  Bestell-Nr: ${nr}  |  Speisen: ${speisen?.length ?? '?'}`);
+        console.log(`gesamtpreis (Speisen): ${gesamtpreis?.toFixed(2) ?? '?'} EUR`);
+        console.log(`discountRate: ${discountRate ?? 'keiner'}  |  liefergebuehr: ${liefergebuehr ?? 0}  |  verpackungspreis: ${verpackungspreis ?? 0}`);
+        if (verpackungspreis === undefined) {
+            console.log('[HINWEIS] verpackungspreis NICHT im Body - alter POS-Stand? Drucker behandelt als 0.');
+        }
+        console.log('--------------------------------------------------------');
 
         // Daten formatieren
         const formattedSpeisen = generateLists(speisen);
@@ -178,9 +202,7 @@ app.post('/print', (req, res) => {
 
         // Daten in JSON Umsatzlisten abspeichern
         saveOrderToJSON({ auswahl, bestellung, verpackungspreis, timestamp: new Date().toISOString() });
-
-        //TESTS
-    
+        console.log(`  [SPEICHERN] Bestellung in umsatz-${new Date().toISOString().split('T')[0]}.json`);
 
         // Drucken
         const device = new escpos.USB();
@@ -189,7 +211,11 @@ app.post('/print', (req, res) => {
 
         device.open((error) => {
             if (error) {
-                console.error('Error opening device:', error);
+                console.error('========================================================');
+                console.error('[FEHLER-STAGE: DRUCKER-OEFFNEN]');
+                console.error(`  Message: ${error.message}`);
+                console.error('  Drucker eingeschaltet? USB verbunden? Treiber installiert?');
+                console.error('========================================================');
                 return res.status(500).json({ success: false, error: error.message });
             }
 
@@ -229,7 +255,7 @@ app.post('/print', (req, res) => {
                 .align("LT")
 
             formattedSpeisen.forEach((speise) => {
-                console.log(formattedSpeisen)
+                console.log(`  [DRUCK-SPEISE] ${speise.menge}x Nr.${speise.nr} "${speise.name}"${speise.size === 'klein' ? ' (klein)' : ''}  ${speise.preisText}`);
 
                 printer
                     .size(0.5, 0.5)
@@ -315,25 +341,45 @@ app.post('/print', (req, res) => {
 
             incrementOrderNumber();
 
+            const ms = new Date() - requestStart;
+            console.log(`[DRUCK-OK] Total ${summe.toFixed(2)} EUR gedruckt in ${ms}ms`);
+            console.log('========================================================');
+            console.log('');
             res.json({ success: true });
         });
     } catch (error) {
-        console.error('Error in printReceipt:', error);
+        console.error('========================================================');
+        console.error('[FEHLER-STAGE: BESTELLVERARBEITUNG]');
+        console.error(`  Message: ${error.message}`);
+        console.error(`  Stack:`);
+        console.error(error.stack);
+        console.error('========================================================');
         res.status(500).json({ success: false, error: error.message });
     }
 });
 
 //////////////////////////////////////////////////////////////////// TAGESUMSATZ ////////////////////////////////////////////////////////////////////
 app.get('/print-tagesumsatz', (req, res) => {
+    console.log('');
+    console.log('========================================================');
+    console.log('[TAGESUMSATZ-DRUCK]');
+    console.log('========================================================');
     try {
         const date = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
         const filePath = path.join(__dirname, `../umsatzlisten/umsatz-${date}.json`);
+        console.log(`  Lade: ${filePath}`);
         fs.readFile(filePath, 'utf8', (err, data) => {
             if (err) {
+                console.error('[FEHLER-STAGE: UMSATZ-DATEI-LESEN]');
+                console.error(`  ${err.message}`);
+                console.error(`  Datei existiert? Pfad korrekt? (Hinweis: orderFileStorage.js schreibt nach ../umsatzlisten/)`);
                 return res.status(500).json({ success: false, message: 'Fehler beim Laden der Umsatzdaten' });
             }
             const jsonData = JSON.parse(data);
             const totalUmsatz = jsonData.reduce((acc, order) => acc + order.bestellung.gesamtpreis + (order.verpackungspreis ?? 0), 0);
+            const totalVerpackung = jsonData.reduce((acc, order) => acc + (order.verpackungspreis ?? 0), 0);
+            console.log(`  Bestellungen heute: ${jsonData.length}`);
+            console.log(`  Gesamtumsatz: ${totalUmsatz.toFixed(2)} EUR (davon Verpackung: ${totalVerpackung.toFixed(2)} EUR)`);
             const orderCounts = jsonData.reduce(
                 (counts, order) => {
                     if (order.auswahl === 'vor Ort') counts.vorOrt += 1;

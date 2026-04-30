@@ -7,8 +7,8 @@ const escpos = require('escpos');
 const { command } = escpos;
 
 
-const { readOrderCounter, initializeOrderCounter, incrementOrderNumber } = require('./orderCounter');
-const { saveOrderToJSON } = require('./orderFileStorage');
+const { readOrderCounter, initializeOrderCounter, incrementOrderNumber } = require('./src/services/orderCounter');
+const { saveOrderToJSON } = require('./src/services/orderFileStorage');
 
 escpos.USB = require('escpos-usb');
 

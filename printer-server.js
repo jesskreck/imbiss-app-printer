@@ -62,6 +62,18 @@ function generateLists(speisen) {
         const { menge, speise, gesamtpreis, size, notiz } = item;
         const { nr, name, zutaten, option, sauce, preis } = speise;
 
+        // Bei Pommes (#5) Größenauswahl in den Namen integrieren statt separat als Option
+        let displayName = name;
+        let pommesSizeOption = null;
+        if (nr === 5 && Array.isArray(option)) {
+            const selected = option.find(o => o.menge > 0);
+            if (selected) {
+                pommesSizeOption = selected.name;
+                const sizeLabel = selected.name.replace(/^Pommes\s+/i, '').trim();
+                displayName = `${name} (${sizeLabel})`;
+            }
+        }
+
         const einzelpreis = gesamtpreis / menge;
         const preisText = menge >= 2
             ? `${menge} x ${einzelpreis.toFixed(2)} EUR = ${gesamtpreis.toFixed(2)} EUR`
@@ -80,7 +92,7 @@ function generateLists(speisen) {
 
         const optionListe = Array.isArray(option)
             ? option
-                .filter(o => o.menge > 0)
+                .filter(o => o.menge > 0 && o.name !== pommesSizeOption)
                 .map(o => `${o.menge > 1 ? `${o.menge}x ` : ''}${o.name}`)
                 .join(', ')
             : '';
@@ -94,7 +106,7 @@ function generateLists(speisen) {
         return {
             menge,
             nr,
-            name,
+            name: displayName,
             size,
             gesamtpreis,
             einzelpreis,

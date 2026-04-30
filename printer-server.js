@@ -333,7 +333,7 @@ app.get('/print-tagesumsatz', (req, res) => {
                 return res.status(500).json({ success: false, message: 'Fehler beim Laden der Umsatzdaten' });
             }
             const jsonData = JSON.parse(data);
-            const totalUmsatz = jsonData.reduce((acc, order) => acc + order.bestellung.gesamtpreis, 0);
+            const totalUmsatz = jsonData.reduce((acc, order) => acc + order.bestellung.gesamtpreis + (order.verpackungspreis ?? 0), 0);
             const orderCounts = jsonData.reduce(
                 (counts, order) => {
                     if (order.auswahl === 'vor Ort') counts.vorOrt += 1;
